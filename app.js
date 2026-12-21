@@ -12,24 +12,9 @@
   const modalHighlights = document.getElementById("modalHighlights");
   const modalTags = document.getElementById("modalTags");
   const modalActions = document.getElementById("modalActions");
-  const demoMediaContainer = document.getElementById("demoMediaContainer");
-  const demoControls = document.getElementById("demoControls");
-  const btnPlayPause = document.getElementById("btnPlayPause");
-  const btnReplay = document.getElementById("btnReplay");
-  const timelineFill = document.getElementById("timelineFill");
-  const demoTimer = document.getElementById("demoTimer");
-
-  let activeDemoController = null;
 
   if (yearEl) {
     yearEl.textContent = new Date().getFullYear();
-  }
-
-  function formatTime(ms) {
-    const totalSec = Math.floor(ms / 1000);
-    const m = String(Math.floor(totalSec / 60)).padStart(2, "0");
-    const s = String(totalSec % 60).padStart(2, "0");
-    return `${m}:${s}`;
   }
 
   function renderProjects(filter = "all") {
@@ -41,29 +26,28 @@
       card.className = "project-card";
 
       const badgeClass = project.isPublic ? "badge-public" : "badge-private";
-      const badgeText = project.isPublic ? "PUBLIC REPO" : "PRIVATE / ENTERPRISE";
+      const badgeText = project.isPublic ? "PUBLIC REPO" : "PRIVATE";
+
+      const previewHighlights = (project.highlights || [])
+        .slice(0, 2)
+        .map((h) => `<li>${h}</li>`)
+        .join("");
 
       card.innerHTML = `
-        <div class="card-preview" data-project-id="${project.id}" role="button" tabindex="0" aria-label="Watch demo for ${project.title}">
-          <canvas width="640" height="360"></canvas>
-          <span class="visibility-badge ${badgeClass}">${badgeText}</span>
-          <div class="play-overlay">
-            <span class="play-circle">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
-              Watch Demo
-            </span>
-          </div>
-        </div>
         <div class="card-body">
-          <span class="card-domain">${project.domain}</span>
+          <div class="card-top-row">
+            <span class="card-domain">${project.domain}</span>
+            <span class="visibility-pill ${badgeClass}">${badgeText}</span>
+          </div>
           <h3>${project.title}</h3>
-          <p>${project.shortDesc}</p>
+          <p class="card-desc">${project.shortDesc}</p>
+          <ul class="card-points">${previewHighlights}</ul>
           <div class="tag-list">
             ${project.stack.map((t) => `<span>${t}</span>`).join("")}
           </div>
           <div class="card-actions">
             <button type="button" class="card-btn card-btn-demo" data-project-id="${project.id}">
-              Watch Demo
+              View Details
             </button>
             ${
               project.isPublic && project.githubUrl
@@ -75,19 +59,12 @@
       `;
 
       grid.appendChild(card);
-
-      const thumbCanvas = card.querySelector(".card-preview canvas");
-      if (thumbCanvas && window.DemoEngine) {
-        window.DemoEngine.renderStaticThumbnail(thumbCanvas, project.demoType);
-      }
     });
   }
 
-  function openDemoModal(projectId) {
+  function openProjectModal(projectId) {
     const project = projects.find((p) => p.id === projectId);
     if (!project) return;
-
-    stopActiveDemo();
 
     modalDomain.textContent = project.domain;
     modalTitle.textContent = project.title;
@@ -101,56 +78,11 @@
         ? `<a href="${project.githubUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-primary">View Source on GitHub &nearr;</a>`
         : `<span class="btn btn-ghost" style="cursor:default;">Private / Enterprise Project — Code Confidential</span>`;
 
-    demoMediaContainer.innerHTML = "";
-
-    if (project.videoUrl && project.videoUrl.trim() !== "") {
-      demoControls.style.display = "none";
-      if (project.videoUrl.includes("youtube.com") || project.videoUrl.includes("youtu.be") || project.videoUrl.includes("loom.com")) {
-        const iframe = document.createElement("iframe");
-        iframe.src = project.videoUrl;
-        iframe.allow = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture";
-        iframe.allowFullscreen = true;
-        demoMediaContainer.appendChild(iframe);
-      } else {
-        const video = document.createElement("video");
-        video.src = project.videoUrl;
-        video.controls = true;
-        video.autoplay = true;
-        video.playsInline = true;
-        demoMediaContainer.appendChild(video);
-      }
-    } else {
-      demoControls.style.display = "flex";
-      btnPlayPause.textContent = "Pause";
-      const canvas = document.createElement("canvas");
-      canvas.width = 800;
-      canvas.height = 450;
-      demoMediaContainer.appendChild(canvas);
-
-      activeDemoController = window.DemoEngine.startModalDemo(
-        canvas,
-        project.demoType,
-        (progress, elapsed, duration) => {
-          timelineFill.style.width = `${(progress * 100).toFixed(1)}%`;
-          demoTimer.textContent = `${formatTime(elapsed)} / ${formatTime(duration)}`;
-        }
-      );
-    }
-
     modal.hidden = false;
     document.body.style.overflow = "hidden";
   }
 
-  function stopActiveDemo() {
-    if (activeDemoController) {
-      activeDemoController.stop();
-      activeDemoController = null;
-    }
-  }
-
-  function closeDemoModal() {
-    stopActiveDemo();
-    demoMediaContainer.innerHTML = "";
+  function closeProjectModal() {
     modal.hidden = true;
     document.body.style.overflow = "";
   }
@@ -158,17 +90,7 @@
   grid.addEventListener("click", (e) => {
     const trigger = e.target.closest("[data-project-id]");
     if (trigger) {
-      openDemoModal(trigger.getAttribute("data-project-id"));
-    }
-  });
-
-  grid.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" || e.key === " ") {
-      const trigger = e.target.closest(".card-preview[data-project-id]");
-      if (trigger) {
-        e.preventDefault();
-        openDemoModal(trigger.getAttribute("data-project-id"));
-      }
+      openProjectModal(trigger.getAttribute("data-project-id"));
     }
   });
 
@@ -184,24 +106,12 @@
     });
   });
 
-  btnPlayPause.addEventListener("click", () => {
-    if (!activeDemoController) return;
-    const paused = activeDemoController.togglePause();
-    btnPlayPause.textContent = paused ? "Play" : "Pause";
-  });
-
-  btnReplay.addEventListener("click", () => {
-    if (!activeDemoController) return;
-    activeDemoController.replay();
-    btnPlayPause.textContent = "Pause";
-  });
-
-  modalClose.addEventListener("click", closeDemoModal);
+  modalClose.addEventListener("click", closeProjectModal);
   modal.addEventListener("click", (e) => {
-    if (e.target === modal) closeDemoModal();
+    if (e.target === modal) closeProjectModal();
   });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !modal.hidden) closeDemoModal();
+    if (e.key === "Escape" && !modal.hidden) closeProjectModal();
   });
 
   if (window.DemoEngine) {
